@@ -1,183 +1,166 @@
-# Personal File Toolkit
+<div align="center">
+  <h1>Personal File Toolkit</h1>
+  <p><strong>Privacy-first file converter and PDF workbench running 100% in your browser.</strong><br/>Convert images, merge/split/rotate PDFs, and convert between images &amp; PDFs locally via WebAssembly and Web Workers — plus an optional hardened Gotenberg gateway for Office documents.</p>
 
-A privacy-first, single-user personal file toolkit. All image and PDF operations execute 100% client-side in the browser using WebAssembly and Web Workers. Office document conversion is powered by a secure, containerized Gotenberg service with a hardened FastAPI gateway.
+  <p>
+    <a href="https://toolkit-red-seven.vercel.app"><img src="https://img.shields.io/badge/Live_App-toolkit--red--seven.vercel.app-0F766E?style=flat-square&logo=vercel&logoColor=white" alt="Live App on Vercel" /></a>
+    <img src="https://img.shields.io/badge/TypeScript-5.8-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript 5.8" />
+    <img src="https://img.shields.io/badge/Vite-6.2-646CFF?style=flat-square&logo=vite&logoColor=white" alt="Vite 6.2" />
+    <img src="https://img.shields.io/badge/Initial_Load-~6.5_kB_gzip-15803D?style=flat-square" alt="Initial Load 6.5 kB gzip" />
+    <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-525252?style=flat-square" alt="MIT License" /></a>
+  </p>
+
+  <p>
+    <a href="https://toolkit-red-seven.vercel.app">Live App</a> ·
+    <a href="#tools">Tools</a> ·
+    <a href="#architecture--security-model">Architecture</a> ·
+    <a href="#quick-start">Quick Start</a> ·
+    <a href="#deployment">Deployment</a> ·
+    <a href="#project-layout">Layout</a> ·
+    <a href="#testing">Testing</a>
+  </p>
+</div>
 
 ---
 
-## Features
+## Tools
 
-### 1. Image Converter (100% Client-Side)
-* **Inputs:** PNG, JPG, WEBP, BMP, GIF, HEIC (experimental), TIFF.
-* **Outputs:** PNG, JPG, WEBP, BMP.
-* **Batch Conversion & ZIP:** Multi-file drag-and-drop with per-file progress tracking and instantaneous ZIP download using `fflate`.
-* **White Background Flattening:** Converting transparent PNG/WEBP to JPG composites transparency over solid `#FFFFFF` with an upfront visible lossy warning.
-* **Zero-Dependency BMP:** Custom 32-bit BGRA uncompressed BMP encoder.
+| Tool | Execution | Capabilities |
+| :--- | :--- | :--- |
+| **Image Converter** | 100% Client-Side | Converts `PNG`, `JPG`, `WEBP`, `BMP`, `GIF`, `TIFF`, and experimental `HEIC` → `PNG`, `JPG`, `WEBP`, or `BMP` (custom 32-bit BGRA encoder). Multi-file drag-and-drop, white background flattening for transparent-to-JPG with lossy warning, and instant ZIP download via `fflate`. |
+| **PDF Tools** | 100% Client-Side | High-fidelity thumbnail grid (`pdfjs-dist`), drag-to-reorder pages, individual or bulk `+90°` rotation, page removal, checkbox extraction, strict range splitting (`1-3, 5, 8`), and multi-PDF merging (`pdf-lib`). |
+| **Images → PDF** | 100% Client-Side | Combines an ordered sequence of images into a single multi-page PDF with drag-to-reorder. |
+| **PDF → Images** | 100% Client-Side | Renders PDF pages to `PNG` or `JPG` at selectable DPI (`72`, `150`, `300`) with ZIP packaging. |
+| **Office → PDF** | Optional Server (Gotenberg) | Converts `DOCX`, `DOC`, `PPTX`, `PPT`, `XLSX`, `XLS`, `ODT`, `ODS`, `ODP`, `RTF`, and `TXT` to PDF via a passphrase-gated FastAPI + Gotenberg container. |
 
-### 2. PDF Tools (100% Client-Side)
-* **Visual Thumbnail Grid:** High-fidelity page thumbnail rendering via `pdfjs-dist`.
-* **Drag-to-Reorder:** Visual rearrangement of pages using native drag-and-drop.
-* **Rotation:** Rotate individual pages (+90°) or rotate all pages at once.
-* **Page Removal:** Selectively delete individual pages with live page count updates.
-* **Page Extraction:** Select arbitrary pages with checkboxes and download a targeted PDF.
-* **Split by Range:** Strict range parser supporting single pages and ranges (e.g. `1-3, 5, 8`), with strict input validation rejecting inverted (`3-1`), non-numeric (`abc`), or zero/negative page entries.
-* **Merge Multiple PDFs:** Multi-document queue with Up/Down ordering and atomic merge using `pdf-lib`.
-
-### 3. Cross Conversions (100% Client-Side)
-* **Images &rarr; PDF:** Combine any sequence of images into a single multi-page PDF with draggable order control.
-* **PDF &rarr; Images:** Extract PDF pages into high-resolution PNG or JPG images with selectable DPI (72 DPI, 150 DPI, 300 DPI) and ZIP packaging.
-
-### 4. Office &rarr; PDF (Server-Side via Gotenberg)
-* **Inputs:** DOCX, DOC, PPTX, PPT, XLSX, XLS, ODT, ODS, ODP, RTF, TXT.
-* **Output:** PDF.
-* **Privacy & Isolation:** Persistent notice displayed in the UI: *"Files are uploaded to a server for this tool only."*
-* **In-Memory Passphrase:** Authorization passphrase is typed at runtime and kept strictly in browser JavaScript memory—never written to `localStorage`, `sessionStorage`, cookies, or baked into build assets.
+> [!NOTE]
+> **Zero tracking, zero cookies.** Image and PDF tools never upload files anywhere. The Office → PDF tab displays an upfront notice (*"Files are uploaded to a server for this tool only"*) and keeps the bearer passphrase strictly in JS memory — never in `localStorage`, `sessionStorage`, cookies, or build assets.
 
 ---
 
 ## Architecture & Security Model
 
-```
-Browser (Vite + Vanilla TypeScript)
- ├── Image Converter (Canvas API, UTIF, heic2any) ──> 100% Local In-Browser
- ├── PDF Tools (pdf-lib, pdfjs-dist) ───────────────> 100% Local In-Browser
- ├── Cross Conversions (Images<->PDF, fflate) ───────> 100% Local In-Browser
- └── Office to PDF
-      │ Authorization: Bearer <in-memory-passphrase>
-      ▼
- Office Gateway (FastAPI in Docker container)
-      ├── 1. Rate Limiting (per-IP sliding window)
-      ├── 2. Passphrase Auth (constant-time verification)
-      ├── 3. Size Enforcement (max 25MB before buffering)
-      ├── 4. Concurrency Limit (max 2 parallel conversions)
-      ├── 5. Extension Allowlist (.docx, .xlsx, .pptx, etc.)
-      ├── 6. Metadata-only logging (NO filenames or contents)
-      ▼
- Gotenberg v8.17.2 (127.0.0.1:3000 /forms/libreoffice/convert)
+```mermaid
+flowchart LR
+  subgraph Browser["Browser (Vite + Vanilla TypeScript)"]
+    IMG["Image Converter<br/>Canvas · UTIF · heic2any · BMP"]
+    PDF["PDF Tools &amp; Cross-Convert<br/>pdf-lib · pdfjs-dist · fflate"]
+    OFF["Office -> PDF Tab<br/>In-memory Bearer passphrase"]
+  end
+
+  subgraph Container["Optional Office Container (office-service/)"]
+    GW["FastAPI Gateway<br/>Rate limit · Constant-time auth<br/>25 MB cap · Max 2 concurrent<br/>Extension allowlist · Metadata-only logs"]
+    GOT["Gotenberg v8.17.2<br/>127.0.0.1:3000 LibreOffice"]
+  end
+
+  OFF -->|"HTTPS Bearer Auth"| GW
+  GW --> GOT
 ```
 
----
-
-## Dependency Licenses
-
-| Package | Version | License | Usage |
-| :--- | :--- | :--- | :--- |
-| `pdf-lib` | `1.17.1` | MIT | PDF creation, merging, splitting, rotation |
-| `pdfjs-dist` | `4.10.38` | Apache-2.0 | PDF page rendering to canvas thumbnails |
-| `fflate` | `0.8.2` | MIT | High-speed, zero-dependency ZIP archive generation |
-| `utif` | `3.1.0` | MIT | Fast TIFF image decoding |
-| `heic2any` | `0.0.4` | MIT | Client-side HEIC to standard image conversion |
-| `vite` | `6.2.0` | MIT | Frontend build tooling and development server |
-| `typescript` | `5.8.2` | Apache-2.0 | Type checking and language services |
-| `vitest` | `3.0.7` | MIT | Unit test harness |
-| `@playwright/test` | `1.50.1` | Apache-2.0 | Browser end-to-end integration tests |
-| `gotenberg` | `8.17.2` | MIT | Dockerized LibreOffice document conversion engine |
-| `fastapi` | `0.115.11` | MIT | Python ASGI gateway application |
-| `uvicorn` | `0.34.0` | BSD-3-Clause | ASGI production HTTP server |
-| `httpx` | `0.28.1` | BSD-3-Clause | Async HTTP client for Gotenberg proxying |
+- **Strict CSP &amp; Headers (`vercel.json` / `netlify.toml`):** Enforces `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Permissions-Policy`, `object-src 'none'`, `frame-ancestors 'none'`, and `worker-src 'self' blob:`.
+- **Lazy-Loaded Heavy Chunks:** Initial shell is **~6.45 kB gzipped** (`index.html` + CSS + entry JS); `pdfjs-dist`, `pdf-lib`, `heic2any`, `utif`, and `fflate` load on demand when their tool tab is opened.
 
 ---
 
-## Hosting Analysis for the Office Service
+## Quick Start
 
-Gotenberg runs headless LibreOffice, which requires sufficient memory to avoid Out-Of-Memory (OOM) kills when processing large slides or complex spreadsheets:
+### Frontend (Image & PDF tools work standalone)
 
-| Platform | Free Tier Specs | Docker Support | Idle / Sleep Behavior | Fit for Gotenberg |
-| :--- | :--- | :--- | :--- | :--- |
-| **Hugging Face Spaces** | **16 GB RAM**, 2 vCPUs, 50 GB disk ($0/mo) | Full (Docker SDK) | Sleeps after 48 hours of inactivity; instant wake on HTTP request | **Recommended (Best Free Tier)**: Ample memory prevents OOM issues entirely. |
-| **Render** | 512 MB RAM, 0.1 vCPU ($0/mo) | Full (Dockerfile) | Sleeps after 15 min; 30–60s cold start | **Marginal**: 512 MB often triggers OOM crashes on LibreOffice conversions. |
-| **Fly.io** | No permanent free tier ($6.70/mo for 1GB RAM) | Full | Suspends machine to disk | **Paid only**: Requires credit card pay-as-you-go. |
+```bash
+git clone https://github.com/Rosander0/toolkit.git
+cd toolkit
+npm install
+npm run dev
+```
 
-### Recommendation
-* **Primary Recommendation (Free):** **Hugging Face Spaces (Docker SDK)**. With **16 GB RAM**, it provides 32x the memory of Render, eliminating all LibreOffice OOM crashes, and sleeps only after 48 hours of inactivity.
-* **Cheapest Paid Dedicated Alternative:** **Render Starter ($7/mo for 1GB RAM)** or **Hetzner Cloud CX22 (~€3.79/mo for 4GB RAM)**.
+Open **`http://127.0.0.1:5173/`**.
 
----
+### Optional: Local Office Gateway (`office-service/`)
 
-## Deployment Steps
+```bash
+cd office-service
+docker build -t toolkit-office .
+docker run -p 8000:8000 \
+  -e SERVICE_PASSPHRASE="your-strong-passphrase" \
+  -e ALLOWED_ORIGIN="http://127.0.0.1:5173,http://localhost:5173" \
+  toolkit-office
+```
 
-### Step 1: Deploy Office Service to Hugging Face Spaces (Recommended Free Option)
-1. Go to [huggingface.co/spaces](https://huggingface.co/spaces) and click **Create new Space**.
-2. Set Space Name (e.g. `file-toolkit-office`), License to `mit`, and select **Docker** as the Space SDK (Blank).
-3. In your Space settings, go to **Variables and secrets**:
-   * Add Secret: `SERVICE_PASSPHRASE` = `<your-chosen-strong-passphrase>`
-   * Add Variable: `ALLOWED_ORIGIN` = `https://<your-site>.netlify.app,http://localhost:5173`
-   * Add Variable: `MAX_CONCURRENT_CONVERSIONS` = `2`
-   * Add Variable: `MAX_UPLOAD_SIZE_MB` = `25`
-4. Push the contents of the `office-service/` folder to the Space Git repository:
-   ```bash
-   cd office-service
-   git init
-   git remote add space https://huggingface.co/spaces/<your-username>/file-toolkit-office
-   git add .
-   git commit -m "Deploy Gotenberg Office Gateway"
-   git push space main
-   ```
-5. Note your public Space URL: `https://<your-username>-file-toolkit-office.hf.space`.
-
-*(Alternative: Render Deployment)*
-If deploying to Render, create a new **Web Service**, select **Docker**, set root directory to `office-service`, and set the same environment variables.
+Set `VITE_OFFICE_SERVICE_URL=http://127.0.0.1:8000` in your frontend environment to connect the **Office → PDF** tab.
 
 ---
 
-### Step 2: Deploy Frontend to Vercel (Recommended)
-1. In [Vercel Dashboard](https://vercel.com/dashboard):
-   * Click **Add New...** &rarr; **Project**.
-   * Import your GitHub repository: **`Rosander0/toolkit`**.
-   * Framework Preset: **Vite** (detected automatically).
-   * Build & Output Settings:
-     * Build Command: `npm run build`
-     * Output Directory: `dist`
-   * Environment Variables:
-     * Add `VITE_OFFICE_SERVICE_URL` = `https://<your-office-service-url>`
-2. Click **Deploy**. Vercel deploys within 15–20 seconds and assigns an instant, stable `*.vercel.app` domain with automated SSL.
-3. Vercel automatically respects `vercel.json` with all security headers (CSP, frame-ancestors, worker-src) and SPA rewrites. Every `git push` to `main` deploys automatically!
+## Testing
+
+```bash
+npm run build        # TypeScript check (tsc) + production Vite build
+npm test             # Unit tests (Vitest: batch, BMP encoder, PDF ops, registry)
+npm run test:e2e     # End-to-end browser tests (Playwright across e2e/phase*.spec.ts)
+```
+
+For the FastAPI gateway:
+
+```bash
+cd office-service
+pip install -r requirements.txt
+pytest test_gateway.py
+```
 
 ---
 
-### Step 3: Alternative Deploy to Netlify
-1. In [Netlify Dashboard](https://app.netlify.com/):
-   * Click **Add new site** &rarr; **Import an existing project** &rarr; **GitHub**.
-   * Select your repository.
-   * Netlify automatically reads `netlify.toml`:
-     * Build command: `npm run build`
-     * Publish directory: `dist`
-2. In Netlify Site Settings &rarr; **Environment variables**:
-   * Set `VITE_OFFICE_SERVICE_URL` = `https://<your-office-service-url>`
-3. Click **Deploy Site**.
+## Project Layout
+
+| Path | Responsibility |
+| :--- | :--- |
+| `src/main.ts`, `src/registry.ts`, `src/style.css` | App shell, tab routing, and lazy tool registry |
+| `src/tools/` | UI views for `imageConverter`, `pdfTools`, `imagesToPdf`, `pdfToImages`, `officeToPdf` |
+| `src/services/` | Core client-side engines (`imageService`, `pdfService`, `crossService`) |
+| `src/utils/bmpEncoder.ts` | Zero-dependency 32-bit BGRA BMP encoder |
+| `office-service/` | Hardened FastAPI proxy + Gotenberg `Dockerfile` + `test_gateway.py` |
+| `tests/`, `e2e/` | Vitest unit tests and Playwright E2E specs |
+| `vercel.json`, `netlify.toml` | Security headers (CSP) and SPA rewrite rules |
 
 ---
 
-## Netlify Limits & Production Dist Sizes
+## Deployment
 
-* Netlify recommended asset threshold: **< 10 MB per file**
-* Netlify directory file threshold: **54,000 files**
+### Frontend (Vercel or Netlify)
+Import **`Rosander0/toolkit`** in Vercel or Netlify — both pick up `npm run build` / `dist` and the security headers in [`vercel.json`](vercel.json) / [`netlify.toml`](netlify.toml) automatically. Add `VITE_OFFICE_SERVICE_URL` if deploying the Office gateway.
 
-### Final `dist/` Size Breakdown
+<details>
+<summary><strong>Office Service Hosting Comparison &amp; Hugging Face Spaces Steps</strong></summary>
 
-| Asset File | Size | Gzip Size | Loading Behavior |
-| :--- | :--- | :--- | :--- |
-| `dist/index.html` | 3.45 kB | 1.09 kB | Initial Load |
-| `dist/assets/index-BclZkWn9.css` | 8.10 kB | 2.22 kB | Initial Load |
-| `dist/assets/index-DRl-GKYg.js` | 7.39 kB | 3.14 kB | Initial Load |
-| **Total Initial Load** | **~18.9 kB** | **~6.45 kB** | **Instantaneous First Paint** |
-| `dist/assets/imageConverter-*.js` | 7.69 kB | 2.74 kB | Lazy-loaded on Image tab |
-| `dist/assets/imagesToPdf-*.js` | 6.99 kB | 2.53 kB | Lazy-loaded on Images &rarr; PDF tab |
-| `dist/assets/pdfToImages-*.js` | 7.61 kB | 2.64 kB | Lazy-loaded on PDF &rarr; Images tab |
-| `dist/assets/pdfTools-*.js` | 12.96 kB | 3.81 kB | Lazy-loaded on PDF Tools tab |
-| `dist/assets/officeToPdf-*.js` | 9.46 kB | 3.27 kB | Lazy-loaded on Office tab |
-| `dist/assets/fflate-*.js` | 8.84 kB | 4.47 kB | Lazy-loaded on ZIP creation |
-| `dist/assets/utif-*.js` | 39.26 kB | 15.55 kB | Lazy-loaded on TIFF input |
-| `dist/assets/pdfjs-*.js` | 334.08 kB | 98.28 kB | Lazy-loaded on PDF rendering |
-| `dist/assets/pdflib-*.js` | 429.44 kB | 178.05 kB | Lazy-loaded on PDF editing |
-| `dist/assets/heic-*.js` | 1,352.90 kB | 341.25 kB | Lazy-loaded on HEIC input |
-| `dist/assets/pdf.worker.min-*.mjs` | 1,375.84 kB | 398.20 kB | Web Worker background thread |
-| **Total `dist/` Directory Size** | **3.60 MB** | **~1.05 MB** | **Well within Netlify 10 MB limit** |
+Gotenberg runs headless LibreOffice, which needs >512 MB RAM for large spreadsheets or decks:
 
----
+| Platform | Free Tier | Fit for Gotenberg |
+| :--- | :--- | :--- |
+| **Hugging Face Spaces (Docker SDK)** | **16 GB RAM**, 2 vCPUs ($0/mo, sleeps after 48h idle) | **Recommended** — eliminates LibreOffice OOM kills |
+| **Render** | 512 MB RAM ($0/mo, sleeps after 15m) | Marginal — 512 MB can OOM on complex decks |
+| **Fly.io** | Paid (~$6.70/mo for 1 GB RAM) | Good paid option |
 
-## Known Limitations
+To deploy to Hugging Face Spaces: create a blank **Docker** Space, set Secret `SERVICE_PASSPHRASE` and Variables `ALLOWED_ORIGIN`, `MAX_CONCURRENT_CONVERSIONS=2`, `MAX_UPLOAD_SIZE_MB=25`, and push `office-service/` to the Space Git remote.
 
-1. **Client-Side File Size Ceiling:** A 200 MB per-file threshold is enforced for image and PDF tools to prevent browser tab OOM crashes on mobile or resource-constrained devices.
-2. **HEIC Decoding Speed:** HEIC decoding runs client-side via WASM; 48MP+ mobile photos can take 2–5 seconds per photo to decode.
-3. **Office Cold Starts:** Free container hosts spin down on idle. First conversion after inactivity can take 30–60 seconds while the container initializes LibreOffice; the UI provides a progress notification and cancel button during this period.
+</details>
 
+<details>
+<summary><strong>Production Bundle Breakdown &amp; Dependency Licenses</strong></summary>
+
+| Asset | Raw | Gzip | Loading |
+| :--- | ---: | ---: | :--- |
+| Initial shell (`index.html` + CSS + entry JS) | ~18.9 kB | ~6.45 kB | Initial load |
+| Tool views (`imageConverter`, `pdfTools`, cross, office) | ~44.7 kB | ~14.9 kB | Lazy per tab |
+| `fflate` / `utif` / `pdfjs` / `pdflib` / `heic` / worker | ~3.54 MB | ~1.03 MB | Lazy on demand |
+| **Total `dist/`** | **3.60 MB** | **~1.05 MB** | Well under 10 MB per-file limits |
+
+Dependencies: `pdf-lib` (MIT), `pdfjs-dist` (Apache-2.0), `fflate` (MIT), `utif` (MIT), `heic2any` (MIT), `vite` (MIT), `typescript` (Apache-2.0), `vitest` (MIT), `@playwright/test` (Apache-2.0), `gotenberg` (MIT), `fastapi` (MIT), `uvicorn` (BSD-3-Clause), `httpx` (BSD-3-Clause).
+
+</details>
+
+### Known Limitations
+- **200 MB per-file client cap** on image/PDF tools to prevent browser tab OOM on mobile devices.
+- **HEIC decoding** runs client-side in WASM (~2–5s for 48MP mobile photos).
+- **Office cold starts** on free container tiers can take 30–60s after idle; the UI displays progress and a cancel button.
+
+## License
+
+[MIT](LICENSE)
